@@ -3,8 +3,10 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CheckCircle2, ExternalLink } from "lucide-react";
 import { useUser } from "@clerk/clerk-react";
 import { Logo } from "@/components/Logo";
+import { KitGate, LockedResourceCard } from "@/components/FreeKitGate";
 import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
+import { FREE_KIT_ENABLED, OPEN_MATCHES, isGated, loadKitLead, saveKitLead, splitMatches, type KitLead } from "@/lib/freeKit";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -76,7 +78,7 @@ const SkeletonCard = () => (
 
 // ── Resource Card ─────────────────────────────────────────────────────────────
 
-const ResourceCard = ({ r }: { r: Recommendation }) => (
+const ResourceCard = ({ r, badge }: { r: Recommendation; badge?: string }) => (
   <li
     key={r.rank}
     className="rounded-2xl border bg-white"
@@ -120,6 +122,14 @@ const ResourceCard = ({ r }: { r: Recommendation }) => (
           style={{ fontSize: "1.25rem", color: "#1A1A2E" }}
         >
           {r.resource_name}
+          {badge && (
+            <span
+              className="ml-2 rounded-full px-2.5 py-0.5 align-middle text-xs font-semibold"
+              style={{ background: "rgba(13,148,136,0.1)", color: "#0F766E" }}
+            >
+              {badge}
+            </span>
+          )}
         </h2>
       </div>
       {/* Cost badge */}
@@ -431,6 +441,8 @@ const QuizResults = () => {
 
   const [sectionF, setSectionF] = useState<SectionFilter>("All");
   const [costF, setCostF] = useState<CostFilter>("All");
+  const { isSignedIn } = useUser();
+  const [lead, setLead] = useState<KitLead | null>(() => loadKitLead());
 
   const filtered = useMemo(
     () =>
@@ -444,6 +456,15 @@ const QuizResults = () => {
   );
 
   const dataReady = !loading && !hadError && recommendations.length > 0;
+  const gated = isGated(recommendations.length, Boolean(isSignedIn), lead);
+  const { open, locked } = splitMatches(recommendations, gated);
+  const unlockedTag = FREE_KIT_ENABLED && Boolean(lead) && !isSignedIn;
+
+  const unlock = (l: KitLead) => {
+    saveKitLead(l);
+    setLead(l);
+    window.scrollTo({ top: 0 });
+  };
 
   return (
     <div className="min-h-screen" style={{ background: "#FAF7F2" }}>
@@ -479,7 +500,7 @@ const QuizResults = () => {
               lineHeight: 1.2,
             }}
           >
-            Your top matched resources
+            {gated ? `Your top ${open.length} matches are ready` : "Your top matched resources"}
           </h1>
           <p className="mt-3" style={{ fontSize: "1rem", color: "#6B7280" }}>
             Personalized based on your score, timeline, budget, and learning style.
@@ -512,8 +533,9 @@ const QuizResults = () => {
 
         {/* Loading + results grid */}
         {!hadError && (
-          <div className="grid gap-8 pb-0 md:grid-cols-[200px_1fr]">
+          <div className={cn("grid gap-8 pb-0", gated ? "md:grid-cols-[1fr_340px]" : "md:grid-cols-[200px_1fr]")}>
             {/* Sidebar */}
+            {!gated && (
             <aside className="md:sticky md:top-6 md:self-start">
               <div
                 className="mb-1"
@@ -563,6 +585,7 @@ const QuizResults = () => {
                 ))}
               </div>
             </aside>
+            )}
 
             {/* Cards */}
             <div className="pb-16">
@@ -572,6 +595,15 @@ const QuizResults = () => {
                   <SkeletonCard />
                   <SkeletonCard />
                 </div>
+              ) : gated ? (
+                <ol className="space-y-4">
+                  {open.map((r) => (
+                    <ResourceCard key={r.rank} r={r} />
+                  ))}
+                  {locked.map((r) => (
+                    <LockedResourceCard key={r.rank} r={r} />
+                  ))}
+                </ol>
               ) : filtered.length === 0 ? (
                 <div
                   className="rounded-2xl border bg-white p-10 text-center"
@@ -582,17 +614,27 @@ const QuizResults = () => {
               ) : (
                 <ol className="space-y-4">
                   {filtered.map((r) => (
-                    <ResourceCard key={r.rank} r={r} />
+                    <ResourceCard
+                      key={r.rank}
+                      r={r}
+                      badge={unlockedTag && r.rank > OPEN_MATCHES ? "Unlocked" : undefined}
+                    />
                   ))}
                 </ol>
               )}
             </div>
+
+            {gated && (
+              <aside className="md:sticky md:top-6 md:self-start">
+                <KitGate lockedCount={locked.length} onUnlock={unlock} />
+              </aside>
+            )}
           </div>
         )}
       </main>
 
       {/* CTA section — only after results are visible */}
-      {dataReady && (
+      {dataReady && !gated && (
         <div className="mx-auto max-w-6xl px-6">
           <CTASection />
         </div>

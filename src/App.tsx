@@ -17,6 +17,8 @@ import Library from "./pages/Library.tsx";
 import Profile from "./pages/Profile.tsx";
 import LearningHub from "./pages/LearningHub.tsx";
 import Chat from "./pages/Chat.tsx";
+import FreeKit from "./pages/FreeKit.tsx";
+import { FREE_KIT_ENABLED } from "./lib/freeKit";
 
 const queryClient = new QueryClient();
 
@@ -40,6 +42,7 @@ const App = () => (
           <Route path="/profile" element={<Profile />} />
           <Route path="/hub" element={<LearningHub />} />
           <Route path="/chat" element={<Chat />} />
+          {FREE_KIT_ENABLED && <Route path="/free-kit" element={<FreeKit />} />}
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
